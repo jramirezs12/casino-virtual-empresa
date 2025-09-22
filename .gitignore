@@ -1,0 +1,5 @@
+# Secrets
+backend/src/firebase/service-account.json
+backend/src/firebase/*.json
+backend/.env
+frontend/.env
