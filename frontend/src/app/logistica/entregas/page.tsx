@@ -1,8 +1,17 @@
 'use client';
+import RoleGate from '@/components/RoleGate';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 
 export default function EntregasPage() {
+  return (
+    <RoleGate allow={['logistica','cliente','admin']}>
+      <Inner />
+    </RoleGate>
+  );
+}
+
+function Inner() {
   const [weekKey, setWeekKey] = useState('');
   const [orders, setOrders] = useState<any[]>([]);
   const load = async () => {

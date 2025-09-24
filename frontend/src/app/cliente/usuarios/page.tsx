@@ -1,8 +1,17 @@
 'use client';
+import RoleGate from '@/components/RoleGate';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 
 export default function ClienteUsuariosPage() {
+  return (
+    <RoleGate allow={['cliente','admin']}>
+      <UsuariosInner />
+    </RoleGate>
+  );
+}
+
+function UsuariosInner() {
   const [users, setUsers] = useState<any[]>([]);
   const [form, setForm] = useState({ fullName: '', documentId: '', email: '', password: '' });
 

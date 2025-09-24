@@ -1,30 +1,43 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
+import { getWeekDatesFromWeekKey } from '@/lib/week';
 
-type Product = { _id: string; name: string };
+type Product = { _id: string; code: string; name: string; enabled: boolean; photoUrl?: string };
+
 export default function ProgramacionForm({ weekKey }: { weekKey: string }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [dates, setDates] = useState<string[]>([]);
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const enabledProducts = useMemo(
+    () => products.filter(p => p.enabled),
+    [products]
+  );
 
   useEffect(() => {
     (async () => {
-      const { data: prods } = await api.get('/products');
-      setProducts(prods || []);
-      // El backend retornará el order con fechas exactas; aquí simplificamos generando 7 días próximos a modo demo
-      const today = new Date();
-      const nextMonday = new Date(today);
-      nextMonday.setDate(today.getDate() + ((8 - today.getDay()) % 7 || 7)); // próximo lunes
-      const arr = Array.from({ length: 7 }).map((_, i) => {
-        const d = new Date(nextMonday);
-        d.setDate(nextMonday.getDate() + i);
-        return d.toISOString().slice(0, 10);
-      });
-      setDates(arr);
+      setLoading(true);
+      try {
+        const { data: prods } = await api.get('/products');
+        setProducts(prods || []);
+        const weekDates = getWeekDatesFromWeekKey(weekKey);
+        setDates(weekDates);
+
+        // Prefill si hay programación guardada
+        const { data: existing } = await api.get(`/orders/me/${weekKey}`).catch(() => ({ data: null }));
+        if (existing?.days?.length) {
+          const map: Record<string, string> = {};
+          for (const d of existing.days) map[d.date] = d.productId;
+          setSelections(map);
+        }
+      } finally {
+        setLoading(false);
+      }
     })();
-  }, []);
+  }, [weekKey]);
 
   const countSelected = Object.values(selections).filter(Boolean).length;
 
@@ -32,9 +45,19 @@ export default function ProgramacionForm({ weekKey }: { weekKey: string }) {
     const days = Object.entries(selections)
       .filter(([, pid]) => !!pid)
       .map(([date, productId]) => ({ date, productId }));
-    await api.post('/orders/me/upsert', { weekKey, days });
-    setMessage('Tus selecciones fueron registradas y enviaremos confirmación por email.');
+    if (days.length > 6) {
+      alert('Máximo 6 días');
+      return;
+    }
+    try {
+      await api.post('/orders/me/upsert', { weekKey, days });
+      setMessage('Tus selecciones fueron registradas y enviaremos confirmación por email.');
+    } catch (e: any) {
+      alert(e?.response?.data?.message || 'Error guardando la programación');
+    }
   };
+
+  if (loading) return <p>Cargando...</p>;
 
   return (
     <section>
@@ -42,25 +65,27 @@ export default function ProgramacionForm({ weekKey }: { weekKey: string }) {
       <p>Seleccionados: {countSelected}/6</p>
       <div>
         {dates.map((date) => (
-          <div key={date} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+          <div key={date} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
             <span style={{ width: 110 }}>{date}</span>
             <select
               value={selections[date] || ''}
-              onChange={(e) =>
-                setSelections((s) => ({ ...s, [date]: e.target.value }))
-              }
-              disabled={countSelected >= 6 && !selections[date]}
+              onChange={(e) => setSelections((s) => ({ ...s, [date]: e.target.value }))}
             >
               <option value="">Descanso</option>
-              {products.map((p) => (
-                <option key={p._id} value={p._id}>{p.name}</option>
+              {enabledProducts.map((p) => (
+                <option key={p._id} value={p._id}>
+                  {p.code} - {p.name}
+                </option>
               ))}
             </select>
+            {selections[date] && (
+              <button onClick={() => setSelections((s) => ({ ...s, [date]: '' }))}>Quitar</button>
+            )}
           </div>
         ))}
       </div>
-      <button onClick={save} disabled={countSelected === 0 || countSelected > 6}>Guardar</button>
-      {message && <p>{message}</p>}
+      <button onClick={save} disabled={countSelected > 6}>Guardar selección</button>
+      {message && <p style={{ color: 'green' }}>{message}</p>}
     </section>
   );
 }

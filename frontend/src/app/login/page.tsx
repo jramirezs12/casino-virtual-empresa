@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
+import { api } from '@/lib/api';
+import { auth } from '@/lib/auth';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -9,13 +10,16 @@ export default function LoginPage() {
   const router = useRouter();
   const onSubmit = async (e: any) => {
     e.preventDefault();
-    const { data } = await api.post('/auth/login', { email, password });
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('role', data.role);
-    if (data.role === 'usuario') router.push('/usuario/programacion');
-    else if (data.role === 'cliente') router.push('/cliente/usuarios');
-    else if (data.role === 'logistica') router.push('/logistica/entregas');
-    else router.push('/admin/panel');
+    try {
+      const { data } = await api.post('/auth/login', { email, password });
+      auth.setSession(data.token, data.role);
+      if (data.role === 'usuario') router.push('/usuario/programacion');
+      else if (data.role === 'cliente') router.push('/cliente/usuarios');
+      else if (data.role === 'logistica') router.push('/logistica/entregas');
+      else router.push('/cliente/programaciones');
+    } catch (e: any) {
+      alert(e?.response?.data?.message || 'Credenciales inválidas');
+    }
   };
   return (
     <main className="p-8 max-w-sm mx-auto">
